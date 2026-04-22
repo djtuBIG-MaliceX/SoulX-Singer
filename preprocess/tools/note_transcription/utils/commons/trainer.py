@@ -94,11 +94,11 @@ class Trainer:
 
         # allow int, string and gpu list
         self.all_gpu_ids = [
-            int(x) for x in os.environ.get("CUDA_VISIBLE_DEVICES", "").split(",") if x != '']
+            int(x) for x in os.environ.get("CUDA_VISIBLE_DEVICES", "").split(",") if x != '' else '0' if torch.mps.is_available()]
         self.num_gpus = len(self.all_gpu_ids)
         self.on_gpu = self.num_gpus > 0
         self.root_gpu = 0
-        logging.info(f'GPU available: {torch.cuda.is_available()}, GPU used: {self.all_gpu_ids}')
+        logging.info(f'GPU available: {torch.cuda.is_available() or torch.mps.is_available()}, GPU used: {self.all_gpu_ids}')
         self.use_ddp = self.num_gpus > 1
         self.proc_rank = 0
         # Tensorboard logging
@@ -162,7 +162,7 @@ class Trainer:
         del checkpoint
         # clear cache after restore
         if self.on_gpu:
-            torch.cuda.empty_cache()
+            torch.cuda.empty_cache() if torch.cuda.is_available() else torch.mps.empty_cache() if torch.mps.is_available() else None
 
         if self.use_ddp:
             self.task = self.configure_ddp(self.task)
@@ -260,7 +260,7 @@ class Trainer:
             self.evaluate(self.task, False, 'Sanity Val', max_batches=self.num_sanity_val_steps)
         # clear cache before training
         if self.on_gpu:
-            torch.cuda.empty_cache()
+            torch.cuda.empty_cache() if torch.cuda.is_available() else torch.mps.empty_cache() if torch.mps.is_available() else None
         dataloader = task_ref.train_dataloader()
         epoch = self.current_epoch
         # run all epochs

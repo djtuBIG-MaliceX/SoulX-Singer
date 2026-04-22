@@ -152,13 +152,17 @@ class VocalSeparator:
 
         sep_model, sep_config, dereverb_model, dereverb_config, args = build_models(args_dict, use_der=use_der)
 
-        sep_model = sep_model.half()
         sep_model = sep_model.to(device)
+        # MPS (Apple Silicon) doesn't support half precision well, skip .half() for MPS
+        if "mps" not in str(device).lower():
+            sep_model = sep_model.half()
         sep_config.inference.chunk_size = int(chunk_length_sec * sep_config.audio.sample_rate)
         if dereverb_model is not None:
             dereverb_config.inference.chunk_size = int(chunk_length_sec * dereverb_config.audio.sample_rate)
-            dereverb_model = dereverb_model.half()
             dereverb_model = dereverb_model.to(device)
+            # MPS (Apple Silicon) doesn't support half precision well, skip .half() for MPS
+            if "mps" not in str(device).lower():
+                dereverb_model = dereverb_model.half()
 
         self.sep_model = sep_model
         self.sep_config = sep_config

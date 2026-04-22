@@ -215,7 +215,7 @@ def _clear_target_meta_unless_example(_audio, skip_count):
 
 def _get_device() -> str:
     """Use CUDA if available, else CPU (e.g. for CI or CPU-only environments)."""
-    return "cuda:0" if torch.cuda.is_available() else "cpu"
+    return "cuda:0" if torch.cuda.is_available() else "mps" if torch.mps.is_available() else "cpu"
 
 
 def _session_dir() -> Path:
@@ -278,7 +278,7 @@ class AppState:
         self.use_fp16 = use_fp16 and ("cuda" in self.device)
         self.preprocess_pipeline = PreprocessPipeline(
             device=self.device,
-            language="Mandarin",
+            language="English",
             save_dir=str(ROOT / "outputs" / "gradio" / "_placeholder" / "transcriptions"),
             vocal_sep=True,
             max_merge_duration=60000,
@@ -311,13 +311,17 @@ class AppState:
                 audio_path=str(audio_path),
                 vocal_sep=vocal_sep,
                 max_merge_duration=max_merge_duration,
-                language=lyric_lang or "Mandarin",
+                language=lyric_lang or "English",
             )
             gc.collect()
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
+            elif torch.mps.is_available:
+                torch.mps.empty_cache()
             return True, f"preprocess {audio_path} done"
         except Exception as e:
+            import traceback
+            traceback.print_exc(e)
             return False, f"preprocess failed: {e}"
 
     def run_svs(
@@ -353,11 +357,15 @@ class AppState:
             gc.collect()
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
+            elif torch.mps.is_available():
+                torch.mps.empty_cache()
             generated = save_dir / "generated.wav"
             if not generated.exists():
                 return False, f"inference finished but {generated} not found", None, prompt_meta_path, target_meta_path
             return True, "svs inference done", generated, prompt_meta_path, target_meta_path
         except Exception as e:
+            import traceback
+            traceback.print_exc(e)
             return False, f"svs inference failed: {e}", None, prompt_meta_path, target_meta_path
 
     def run_svs_from_paths(
@@ -881,7 +889,7 @@ def render_interface() -> gr.Blocks:
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
-    parser.add_argument("--port", type=int, default=7860, help="Gradio server port")
+    parser.add_argument("--port", type=int, default=7862, help="Gradio server port")
     parser.add_argument("--share", action="store_true", help="Create public link")
     parser.add_argument("--fp16", action="store_true", help="Use FP16 for SVS model and inference")
     args = parser.parse_args()

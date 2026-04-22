@@ -146,13 +146,31 @@ class PitchDecoder(nn.Module):
         # print('note_length', note_length)
 
         attn = torch.mean(attn, dim=-1, keepdim=True)  # [B, T, num_head] -> [B, T, 1]
-        denom = mel2note.new_zeros(bsz, note_length, dtype=attn.dtype).scatter_add_(
-            dim=1, index=mel2note, src=attn.squeeze(-1)
-        )  # [B, T] -> [B, note_length] count the note frames of each note (with padding excluded)
-        frame2note = mel2note.unsqueeze(-1).repeat(1, 1, self.hidden_size)  # [B, T] -> [B, T, C], with padding included
-        note_aggregate = frame2note.new_zeros(bsz, note_length, self.hidden_size, dtype=attn_feat.dtype).scatter_add_(
-            dim=1, index=frame2note, src=attn_feat
-        )  # [B, T, C] -> [B, note_length, C]
+        if attn.is_complex():
+            denom_real = mel2note.new_zeros(bsz, note_length, dtype=attn.real.dtype).scatter_add_(
+                dim=1, index=mel2note, src=attn.real.squeeze(-1)
+            )
+            denom_imag = mel2note.new_zeros(bsz, note_length, dtype=attn.imag.dtype).scatter_add_(
+                dim=1, index=mel2note, src=attn.imag.squeeze(-1)
+            )
+            denom = torch.complex(denom_real, denom_imag)
+        else:
+            denom = mel2note.new_zeros(bsz, note_length, dtype=attn.dtype).scatter_add_(
+                dim=1, index=mel2note, src=attn.squeeze(-1)
+            )
+        frame2note = mel2note.unsqueeze(-1).repeat(1, 1, self.hidden_size)
+        if attn_feat.is_complex():
+            note_aggregate_real = frame2note.new_zeros(bsz, note_length, self.hidden_size, dtype=attn_feat.real.dtype).scatter_add_(
+                dim=1, index=frame2note, src=attn_feat.real
+            )
+            note_aggregate_imag = frame2note.new_zeros(bsz, note_length, self.hidden_size, dtype=attn_feat.imag.dtype).scatter_add_(
+                dim=1, index=frame2note, src=attn_feat.imag
+            )
+            note_aggregate = torch.complex(note_aggregate_real, note_aggregate_imag)
+        else:
+            note_aggregate = frame2note.new_zeros(bsz, note_length, self.hidden_size, dtype=attn_feat.dtype).scatter_add_(
+                dim=1, index=frame2note, src=attn_feat
+            )
         note_aggregate = note_aggregate / (denom.unsqueeze(-1) + 1e-5)
         note_aggregate = F.dropout(note_aggregate, self.dropout, train)
         note_logits = self.post(note_aggregate)
